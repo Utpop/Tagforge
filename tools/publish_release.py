@@ -1,4 +1,4 @@
-"""创建 GitHub Release 并上传 exe。
+"""创建 GitHub Release 并上传 exe（当前发布版本见 TAG / BODY）。
 
     python tools/publish_release.py
 
@@ -18,10 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ROOT / "dist" / "TagForge.exe"
-TAG = "v1.0.0"
+TAG = "v1.1.0"
 REPO = "Utpop/tagforge"
 
-BODY = """## TagForge 1.0.0
+BODY = """## TagForge 1.1.0
 
 Mp3tag 风格的多格式音频标签管理器，Windows 桌面应用（Python + Tkinter）。
 免安装单文件，双击即用。
@@ -40,6 +40,7 @@ Mp3tag 风格的多格式音频标签管理器，Windows 桌面应用（Python +
 
 - **表格内联编辑**：点单元格直接改，`Enter` 提交、`Tab` 连编、`Esc` 取消；改动先进暂存，`Ctrl+S` 才写盘
 - **批量编辑**：勾选多个文件统一专辑 / 专辑艺术家 / 年份 / 流派 / 封面，支持「覆盖」与「仅补空」
+- **标题 = 文件名**：主界面点「标题=文件名」，一键把目标文件的标题设为文件名主体（不含扩展名），只改标题字段
 - **从文件名生成标签**：`%albumartist%/%album%/%track:2% - %title%`，先预览后写入
 - **按标签重命名**：保留目录结构、冲突检测、整批互换编号（01↔02）
 - **增量写入**：只写填了内容的字段；换封面只动正面封面，封底与艺人照保留；换备注只动英文槽位
@@ -53,10 +54,10 @@ iTunes atoms（m4a / m4b / mp4）、APEv2（ape / wv / mpc）
 
 ### 本版变更
 
-- 新增应用图标：标题栏、任务栏、exe 文件图标统一；界面左上角 logo 同步替换
-- 补上 `Tab` / `Shift+Tab` 连续编辑（此前文档写了但未实现）
-- 从源码运行与打包版共用同一套资源路径解析
-- README 重写
+- 新增「标题=文件名」一键对齐：批量把标题写为文件名主体（去掉最后一段扩展名），已有标题会被覆盖，只写 `title` 字段
+- 自动跳过已一致及解析失败的文件；写入前确认并自动备份，支持「撤销」整批回退
+- 未保存的标题暂存以文件名为准，其它暂存字段保留，不会静默丢改动
+- 新增 `tests/test_title_feature.py`：76 项，覆盖计划函数、五种后缀真实写盘、其它标签保留、撤销及 GUI 交互
 
 ### 校验
 
@@ -113,7 +114,7 @@ def main() -> int:
             raise
         payload = json.dumps({
             "tag_name": TAG,
-            "name": "TagForge 1.0.0",
+            "name": "TagForge 1.1.0",
             "body": body,
             "draft": False,
             "prerelease": False,

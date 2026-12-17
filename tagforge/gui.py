@@ -693,6 +693,7 @@ class TagForgeApp:
 
         p.button(322, 46, 54, 30, "扫描", "primary", self.choose_dir)
         p.checkbox(384.5, 54.5, "递归", self.recursive, self.toggle_recursive, size=13)
+        p.button(470, 46, 112, 30, "标题=文件名", "secondary", self.auto_title_from_filenames)
 
         # 搜索
         p.rrect(955, 46, 190, 30, 7, fill=CTRL, outline=LINE)
@@ -1353,6 +1354,133 @@ class TagForgeApp:
         if self.checks:
             return [r["path"] for r in self.visible() if r["path"] in self.checks]
         return [r["path"] for r in self.visible()]
+
+    def auto_title_from_filenames(self):
+        """一键把目标文件的标题设为文件名主体（去掉扩展名并写入标签）。
+
+        范围与模板类对话框一致：有勾选只处理勾选的可见文件，否则处理当前可见文件。
+        只写 title；已有标题会被覆盖；解析失败的文件跳过。写前确认，走
+        library.apply_changes，因此自动备份、单文件失败回滚、整批撤销都沿用现有链路。
+        """
+        targets = self.target_paths()
+        if not targets:
+            messagebox.showinfo("标题 = 文件名", "没有可处理的文件。")
+            return
+        items = []
+        for path in targets:
+            rec = self.record(path)
+            if rec is not None:
+                items.append({
+                    "path": rec["path"],
+                    "fields": dict(rec["fields"]),
+                    "error": rec.get("error"),
+                })
+        plan = library.plan_title_from_filenames(items)
+        rows = plan["rows"]
+        changes = plan["changes"]
+        skipped = plan["skipped"]
+        scope = "已勾选的" if self.checks else "当前显示的"
+
+        # 暂存的 title 才是界面当前值：写入成功后清除；磁盘已一致时直接丢弃暂存覆盖。
+        staged_conflicts = []
+        redundant_staged = []
+        for row in rows:
+            patch = self.staged.get(row["path"])
+            if not patch or "title" not in patch:
+                continue
+            if patch["title"] != row["title"]:
+                staged_conflicts.append(row["path"])
+            elif not row["changed"]:
+                redundant_staged.append(row["path"])
+
+        for path in redundant_staged:
+            patch = self.staged[path]
+            patch.pop("title", None)
+            if not patch:
+                self.staged.pop(path, None)
+
+        if not changes and not staged_conflicts:
+            if redundant_staged:
+                self.redraw()
+            if not rows:
+                msg = "没有可处理的文件。"
+                if skipped:
+                    msg += f"\n{len(skipped)} 个读取失败的文件已跳过。"
+            else:
+                msg = f"{scope} {len(rows)} 个文件的标题已与文件名一致。"
+                if skipped:
+                    msg += f"\n{len(skipped)} 个读取失败的文件已跳过。"
+            messagebox.showinfo("标题 = 文件名", msg)
+            return
+
+        lines = []
+        if changes:
+            lines.append(f"将把{scope} {len(changes)} 个文件的标题设为文件名（不含扩展名）并写入磁盘。")
+            lines.append("已有标题会被覆盖，其它标签不改动。")
+            if plan["unchanged"]:
+                lines.append(f"另有 {plan['unchanged']} 个文件的标题原本已一致，不会写入。")
+            if staged_conflicts:
+                lines.append(f"其中 {len(staged_conflicts)} 个文件有未保存的标题修改，将以文件名为准。")
+            lines.append("写入前会自动备份，可用「撤销」整批回退。")
+        else:
+            lines.append(f"无需写入磁盘，但 {len(staged_conflicts)} 个文件有未保存的标题修改。")
+            lines.append("继续将丢弃这些标题暂存改动，使其与文件名一致（其它暂存字段保留）。")
+        if not messagebox.askyesno("标题 = 文件名", "\n\n".join(lines) + "\n\n确定继续吗？"):
+            return
+
+        result = {"applied": 0, "failed": [], "missing": [], "backup": None}
+        if changes:
+            try:
+                result = library.apply_changes(changes, mode="overwrite", label="标题设为文件名")
+            except Exception as exc:
+                messagebox.showerror("标题 = 文件名", f"写入失败：{exc}")
+                return
+
+        failed_paths = {f["path"] for f in result["failed"]}
+        missing_paths = set(result.get("missing") or [])
+        written = {c["path"] for c in changes} - failed_paths - missing_paths
+        changed_paths = {c["path"] for c in changes}
+        for path in written:
+            patch = self.staged.get(path)
+            if patch and "title" in patch:
+                patch.pop("title", None)
+                if not patch:
+                    self.staged.pop(path, None)
+        # 无需写盘的行（磁盘已一致）：按确认结果清除暂存 title 覆盖
+        for row in rows:
+            if row["path"] in changed_paths:
+                continue
+            patch = self.staged.get(row["path"])
+            if patch and "title" in patch:
+                patch.pop("title", None)
+                if not patch:
+                    self.staged.pop(row["path"], None)
+
+        if changes:
+            self.scan(preserve=True)
+        self.redraw()
+
+        parts = []
+        if result["applied"]:
+            parts.append(f"已把 {result['applied']} 个文件的标题设为文件名（不含扩展名）。")
+            if plan["unchanged"]:
+                parts.append(f"另有 {plan['unchanged']} 个原本已一致，未写入。")
+            parts.append("原标签已备份，可用「撤销」回退。")
+        elif changes:
+            parts.append("没有文件写入成功。")
+        else:
+            parts.append(f"已清除 {len(staged_conflicts)} 个文件的未保存标题修改，标题已与文件名一致。")
+        if skipped:
+            parts.append(f"{len(skipped)} 个读取失败的文件已跳过。")
+
+        failed = result["failed"]
+        if failed or missing_paths:
+            details = [f"{os.path.basename(f['path'])}: {f['error']}" for f in failed[:6]]
+            details += [f"{os.path.basename(p)}: 文件已不存在" for p in list(missing_paths)[:6]]
+            messagebox.showwarning("标题 = 文件名",
+                                   "\n\n".join(parts) + "\n\n" + "\n".join(details))
+        else:
+            messagebox.showinfo("标题 = 文件名", "\n\n".join(parts))
 
     def open_from_names(self):
         targets = self.target_paths()

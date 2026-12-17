@@ -464,6 +464,59 @@ def preview_from_names(
 
 
 # --------------------------------------------------------------------------
+# 标题自动对齐文件名
+# --------------------------------------------------------------------------
+
+
+def plan_title_from_filenames(items: list[dict]) -> dict:
+    """生成“标题 = 文件名主体（去掉扩展名）”计划，不写盘。
+
+    只计算 title 字段：已有标题与文件名一致的文件不产生补丁；
+    扫描/解析已经失败（``error`` 非空）的文件跳过，避免对读不出标签的文件盲写。
+    """
+    rows: list[dict] = []
+    skipped: list[dict] = []
+
+    for item in items:
+        path = item.get("path") or ""
+        if not path:
+            skipped.append({"path": path, "reason": "路径为空"})
+            continue
+        if item.get("error"):
+            skipped.append({"path": path, "reason": str(item["error"])})
+            continue
+
+        title = naming.relative_stem(path, None)
+        if not title:
+            skipped.append({"path": path, "reason": "文件名为空"})
+            continue
+
+        old_title = (item.get("fields") or {}).get("title") or ""
+        if not isinstance(old_title, str):
+            old_title = str(old_title)
+        changed = old_title != title
+        rows.append(
+            {
+                "path": path,
+                "title": title,
+                "old_title": old_title,
+                "changed": changed,
+                "patch": {"title": title} if changed else {},
+            }
+        )
+
+    changes = [{"path": row["path"], "patch": row["patch"]} for row in rows if row["changed"]]
+    return {
+        "rows": rows,
+        "changes": changes,
+        "changed": len(changes),
+        "unchanged": sum(1 for row in rows if not row["changed"]),
+        "skipped": skipped,
+        "total": len(items),
+    }
+
+
+# --------------------------------------------------------------------------
 # 标签 -> 文件名（重命名）
 # --------------------------------------------------------------------------
 
