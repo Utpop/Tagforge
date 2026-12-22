@@ -24,23 +24,6 @@
 
 ---
 
-## 截图
-
-![主界面](docs/shots/gui-main-100.png)
-
-| 从文件名生成标签 | 按标签重命名 |
-|---|---|
-| ![从文件名生成](docs/shots/dialog-from-names.png) | ![按标签重命名](docs/shots/dialog-rename.png) |
-
-| 撤销确认 | 高 DPI（125%） |
-|---|---|
-| ![撤销](docs/shots/dialog-undo.png) | ![125%](docs/shots/gui-main-125.png) |
-
-界面分四个常驻区：**命令区 / 批量操作条 / 主表格 / 详情面板**。
-模板类操作一律走「参数 → 预览 → 执行」三段式浮层，预览前写入按钮不可用。
-
----
-
 ## 功能
 
 ### 浏览与单文件编辑
