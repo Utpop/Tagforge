@@ -216,15 +216,6 @@ PNG 封面不受影响）。
 
 ---
 
-## 文档
-
-- [docs/architecture.md](docs/architecture.md) —— 模块层级、调用关系、数据流、状态机
-- [docs/gui-spec.md](docs/gui-spec.md) —— GUI 设计规格（信息架构、区域规格、评审清单）
-- [docs/research-and-plan.md](docs/research-and-plan.md) —— 同类项目调研、功能范围、技术选型
-- [docs/review-2026-11-03.md](docs/review-2026-11-03.md) —— 功能有效性与一致性审查（42 项缺陷、修复记录）
-
----
-
 ## 已知限制
 
 - 只支持 Windows（DPI 与图标用到 Win32 API）。
